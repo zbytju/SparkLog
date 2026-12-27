@@ -1,5 +1,6 @@
 package com.sparklog.app.ui.components
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
@@ -22,21 +24,26 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -91,6 +98,10 @@ fun DraftRestoredBanner(
     }
 }
 
+/**
+ * Full-screen editor for creating or editing a Spark item.
+ * Never uses a swipe-to-dismiss bottom sheet so vertical scrolling never conflicts with dismissal.
+ */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun QuickCaptureSheet(
@@ -110,7 +121,6 @@ fun QuickCaptureSheet(
         excludeFromGlobalAi: Boolean
     ) -> Unit
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val savedDraft = remember(editingItem?.id) { draftStore.loadItemDraft(editingItem?.id) }
 
     var restoredFromDraft by remember(editingItem?.id) { mutableStateOf(savedDraft != null) }
@@ -192,7 +202,6 @@ fun QuickCaptureSheet(
         }
     }
 
-    // Continuous auto-save while editing so even sudden Back or process kill never loses input
     LaunchedEffect(
         title, category, status, showAdvanced, motivation,
         excitement, barrier, tags, referenceNotes, excludeFromGlobalAi
@@ -204,7 +213,7 @@ fun QuickCaptureSheet(
         }
     }
 
-    fun handleDismissPreservingDraft() {
+    fun handleBackPreservingDraft() {
         if (hasChangesToPreserve()) {
             draftStore.saveItemDraft(editingItem?.id, buildCurrentDraft())
             onDraftSavedToast()
@@ -212,24 +221,96 @@ fun QuickCaptureSheet(
         onDismiss()
     }
 
-    ModalBottomSheet(
-        onDismissRequest = { handleDismissPreservingDraft() },
-        sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.background
-    ) {
+    fun submitSave() {
+        if (title.isBlank()) return
+        draftStore.clearItemDraft(editingItem?.id)
+        onSave(
+            title,
+            category,
+            tags,
+            status,
+            motivation,
+            excitement,
+            barrier,
+            referenceNotes,
+            excludeFromGlobalAi
+        )
+    }
+
+    BackHandler { handleBackPreservingDraft() }
+
+    Scaffold(
+        modifier = Modifier.fillMaxSize(),
+        containerColor = MaterialTheme.colorScheme.background,
+        topBar = {
+            TopAppBar(
+                title = {
+                    Text(
+                        text = if (editingItem == null) "记一条新事物" else "编辑探索条目",
+                        style = MaterialTheme.typography.titleLarge
+                    )
+                },
+                navigationIcon = {
+                    IconButton(onClick = { handleBackPreservingDraft() }) {
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "返回并暂存")
+                    }
+                },
+                actions = {
+                    TextButton(
+                        onClick = { submitSave() },
+                        enabled = title.isNotBlank()
+                    ) {
+                        Text(if (editingItem == null) "保存" else "保存修改")
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.background
+                )
+            )
+        },
+        bottomBar = {
+            Surface(
+                color = MaterialTheme.colorScheme.background,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .imePadding()
+            ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    HorizontalDivider(color = LocalSparkColors.current.hairline)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = { handleBackPreservingDraft() },
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(14.dp)
+                        ) {
+                            Text("暂存返回")
+                        }
+                        Button(
+                            onClick = { submitSave() },
+                            enabled = title.isNotBlank(),
+                            modifier = Modifier.weight(1.5f),
+                            shape = RoundedCornerShape(14.dp)
+                        ) {
+                            Text(if (editingItem == null) "收进手账" else "保存修改")
+                        }
+                    }
+                }
+            }
+        }
+    ) { innerPadding ->
         Column(
             modifier = Modifier
-                .fillMaxWidth()
+                .fillMaxSize()
+                .padding(innerPadding)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
-                .navigationBarsPadding()
-                .imePadding()
+                .padding(horizontal = 20.dp, vertical = 8.dp)
         ) {
-            Text(
-                text = if (editingItem == null) "记一条想尝试的新事物" else "编辑探索条目",
-                style = MaterialTheme.typography.headlineSmall
-            )
-            Spacer(Modifier.height(4.dp))
             Text(
                 text = "先填标题和分类就能入池，其余细节随时补充；返回时会自动暂存未提交内容。",
                 style = MaterialTheme.typography.bodySmall,
@@ -258,7 +339,7 @@ fun QuickCaptureSheet(
                 )
             }
 
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(14.dp))
 
             OutlinedTextField(
                 value = title,
@@ -306,17 +387,17 @@ fun QuickCaptureSheet(
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 ExplorationStatus.entries.forEach { st ->
+                    val chipText = if (st.label == st.shortLabel) st.label else "${st.label} · ${st.shortLabel}"
                     FilterChip(
                         selected = status == st,
                         onClick = { status = st },
-                        label = { Text("${st.label} · ${st.shortLabel}") }
+                        label = { Text(chipText) }
                     )
                 }
             }
 
             Spacer(Modifier.height(12.dp))
 
-            // Progressive disclosure toggle
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -346,7 +427,7 @@ fun QuickCaptureSheet(
                         label = { Text("为什么想试（初衷）") },
                         placeholder = { Text("它吸引你的地方是什么？想达到什么样的小成果？") },
                         minLines = 2,
-                        maxLines = 4,
+                        maxLines = 5,
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -411,12 +492,12 @@ fun QuickCaptureSheet(
                         label = { Text("参考资料 / 灵感线索（可选）") },
                         placeholder = { Text("教程链接、书名、设备清单或一句话备忘") },
                         minLines = 2,
-                        maxLines = 4,
+                        maxLines = 5,
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier.fillMaxWidth()
                     )
 
-                    Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(12.dp))
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -443,47 +524,14 @@ fun QuickCaptureSheet(
                 }
             }
 
-            Spacer(Modifier.height(20.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                OutlinedButton(
-                    onClick = { handleDismissPreservingDraft() },
-                    modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(14.dp)
-                ) {
-                    Text("暂存返回")
-                }
-                Button(
-                    onClick = {
-                        draftStore.clearItemDraft(editingItem?.id)
-                        onSave(
-                            title,
-                            category,
-                            tags,
-                            status,
-                            motivation,
-                            excitement,
-                            barrier,
-                            referenceNotes,
-                            excludeFromGlobalAi
-                        )
-                    },
-                    enabled = title.isNotBlank(),
-                    modifier = Modifier.weight(1.4f),
-                    shape = RoundedCornerShape(14.dp)
-                ) {
-                    Text(if (editingItem == null) "收进手账" else "保存修改")
-                }
-            }
-
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(32.dp))
         }
     }
 }
 
+/**
+ * Full-screen editor for logging an action session without swipe-down dismiss conflicts.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ActionLogSheet(
@@ -494,7 +542,6 @@ fun ActionLogSheet(
     onDismiss: () -> Unit,
     onSave: (content: String, blocker: String, durationMinutes: Int) -> Unit
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val savedDraft = remember(itemId) { draftStore.loadActionLogDraft(itemId) }
 
     var restoredFromDraft by remember(itemId) { mutableStateOf(savedDraft != null) }
@@ -518,7 +565,7 @@ fun ActionLogSheet(
         }
     }
 
-    fun handleDismissPreservingDraft() {
+    fun handleBackPreservingDraft() {
         val draft = ActionLogDraft(content = content, blocker = blocker, minutesText = minutesText)
         if (draft.hasMeaningfulContent()) {
             draftStore.saveActionLogDraft(itemId, draft)
@@ -527,31 +574,91 @@ fun ActionLogSheet(
         onDismiss()
     }
 
-    ModalBottomSheet(
-        onDismissRequest = { handleDismissPreservingDraft() },
-        sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.background
-    ) {
+    fun submitLog() {
+        if (content.isBlank()) return
+        draftStore.clearActionLogDraft(itemId)
+        onSave(content, blocker, minutesText.toIntOrNull() ?: 0)
+    }
+
+    BackHandler { handleBackPreservingDraft() }
+
+    Scaffold(
+        modifier = Modifier.fillMaxSize(),
+        containerColor = MaterialTheme.colorScheme.background,
+        topBar = {
+            TopAppBar(
+                title = {
+                    Column {
+                        Text(text = "记一笔行动日志", style = MaterialTheme.typography.titleLarge)
+                        Text(
+                            text = itemTitle,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                },
+                navigationIcon = {
+                    IconButton(onClick = { handleBackPreservingDraft() }) {
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "返回并暂存")
+                    }
+                },
+                actions = {
+                    TextButton(
+                        onClick = { submitLog() },
+                        enabled = content.isNotBlank()
+                    ) {
+                        Text("记录")
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.background
+                )
+            )
+        },
+        bottomBar = {
+            Surface(
+                color = MaterialTheme.colorScheme.background,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .imePadding()
+            ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    HorizontalDivider(color = LocalSparkColors.current.hairline)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = { handleBackPreservingDraft() },
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(14.dp)
+                        ) {
+                            Text("暂存返回")
+                        }
+                        Button(
+                            onClick = { submitLog() },
+                            enabled = content.isNotBlank(),
+                            modifier = Modifier.weight(1.5f),
+                            shape = RoundedCornerShape(14.dp)
+                        ) {
+                            Text("记录行动")
+                        }
+                    }
+                }
+            }
+        }
+    ) { innerPadding ->
         Column(
             modifier = Modifier
-                .fillMaxWidth()
+                .fillMaxSize()
+                .padding(innerPadding)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
-                .navigationBarsPadding()
-                .imePadding()
+                .padding(horizontal = 20.dp, vertical = 10.dp)
         ) {
-            Text(
-                text = "记一笔行动日志",
-                style = MaterialTheme.typography.headlineSmall
-            )
-            Text(
-                text = itemTitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-
             if (restoredFromDraft) {
-                Spacer(Modifier.height(10.dp))
                 DraftRestoredBanner(
                     text = "已自动恢复上次未提交的行动日志草稿",
                     resetLabel = "清空草稿",
@@ -563,35 +670,34 @@ fun ActionLogSheet(
                         minutesText = "30"
                     }
                 )
+                Spacer(Modifier.height(14.dp))
             }
-
-            Spacer(Modifier.height(16.dp))
 
             OutlinedTextField(
                 value = content,
                 onValueChange = { content = it },
                 label = { Text("这次做了什么 / 有什么新体会？") },
                 placeholder = { Text("哪怕只练了 15 分钟、看了一章文档也值得记下来") },
-                minLines = 3,
-                maxLines = 6,
+                minLines = 4,
+                maxLines = 8,
                 shape = RoundedCornerShape(14.dp),
                 modifier = Modifier.fillMaxWidth()
             )
 
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(14.dp))
 
             OutlinedTextField(
                 value = blocker,
                 onValueChange = { blocker = it },
                 label = { Text("遇到的卡点或疑惑（可选，AI 诊断会重点参考）") },
                 placeholder = { Text("例如：某个概念没理解、练习时手感不稳定") },
-                minLines = 2,
-                maxLines = 4,
+                minLines = 3,
+                maxLines = 6,
                 shape = RoundedCornerShape(14.dp),
                 modifier = Modifier.fillMaxWidth()
             )
 
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(16.dp))
 
             Text(
                 text = "本次投入时长（分钟，可留空）",
@@ -624,32 +730,7 @@ fun ActionLogSheet(
                 modifier = Modifier.fillMaxWidth()
             )
 
-            Spacer(Modifier.height(20.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                OutlinedButton(
-                    onClick = { handleDismissPreservingDraft() },
-                    modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(14.dp)
-                ) {
-                    Text("暂存返回")
-                }
-                Button(
-                    onClick = {
-                        draftStore.clearActionLogDraft(itemId)
-                        onSave(content, blocker, minutesText.toIntOrNull() ?: 0)
-                    },
-                    enabled = content.isNotBlank(),
-                    modifier = Modifier.weight(1.4f),
-                    shape = RoundedCornerShape(14.dp)
-                ) {
-                    Text("记录行动")
-                }
-            }
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(32.dp))
         }
     }
 }

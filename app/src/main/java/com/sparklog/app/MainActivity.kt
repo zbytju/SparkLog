@@ -47,7 +47,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.sparklog.app.data.local.SparkItemEntity
+import com.sparklog.app.data.model.AiProviderProfile
 import com.sparklog.app.ui.components.QuickCaptureSheet
+import com.sparklog.app.ui.screens.AiProfileEditorScreen
 import com.sparklog.app.ui.screens.DetailScreen
 import com.sparklog.app.ui.screens.ExploreScreen
 import com.sparklog.app.ui.screens.InsightsScreen
@@ -137,6 +139,8 @@ private fun SparkLogRoot(
     var activeDetailId by remember { mutableStateOf<String?>(null) }
     var showCaptureSheet by remember { mutableStateOf(false) }
     var editingItem by remember { mutableStateOf<SparkItemEntity?>(null) }
+    var showAiProfileEditor by remember { mutableStateOf(false) }
+    var editingAiProfile by remember { mutableStateOf<AiProviderProfile?>(null) }
     var pendingImportJson by remember { mutableStateOf<String?>(null) }
 
     // Handle widget deep links
@@ -221,7 +225,53 @@ private fun SparkLogRoot(
         activeDetailId?.let { id -> allItems.firstOrNull { it.item.id == id } }
     }
 
-    if (activeDetail != null) {
+    if (showCaptureSheet) {
+        QuickCaptureSheet(
+            editingItem = editingItem,
+            draftStore = viewModel.draftStore,
+            onDraftSavedToast = {
+                viewModel.showInfoMessage("已自动保留刚才编辑的内容，下次打开自动恢复")
+            },
+            onDismiss = {
+                showCaptureSheet = false
+                editingItem = null
+            },
+            onSave = { title, category, tags, status, motivation, excitement, barrier, refNotes, excludeAi ->
+                val editingId = editingItem?.id
+                viewModel.createOrUpdateItem(
+                    existingId = editingId,
+                    title = title,
+                    category = category,
+                    tags = tags,
+                    status = status,
+                    motivation = motivation,
+                    excitement = excitement,
+                    barrier = barrier,
+                    referenceNotes = refNotes,
+                    excludeFromGlobalAi = excludeAi
+                )
+                showCaptureSheet = false
+                editingItem = null
+            }
+        )
+    } else if (showAiProfileEditor) {
+        AiProfileEditorScreen(
+            initial = editingAiProfile,
+            draftStore = viewModel.draftStore,
+            onDraftSavedToast = {
+                viewModel.showInfoMessage("已自动保留刚才填写的配置内容")
+            },
+            onDismiss = {
+                showAiProfileEditor = false
+                editingAiProfile = null
+            },
+            onSave = { profile ->
+                viewModel.saveAiProfile(profile)
+                showAiProfileEditor = false
+                editingAiProfile = null
+            }
+        )
+    } else if (activeDetail != null) {
         BackHandler { activeDetailId = null }
         Box(modifier = Modifier.fillMaxSize()) {
             DetailScreen(
@@ -355,14 +405,17 @@ private fun SparkLogRoot(
 
                     MainTab.SETTINGS -> SettingsScreen(
                         settings = settings,
-                        draftStore = viewModel.draftStore,
                         testingProfileId = aiBusy.testingProfileId,
                         hasSampleItems = allItems.any { it.item.isSample },
                         totalItemCount = allItems.size,
-                        onDraftSavedToast = {
-                            viewModel.showInfoMessage("已自动保留刚才填写的配置内容")
+                        onOpenCreateProfile = {
+                            editingAiProfile = null
+                            showAiProfileEditor = true
                         },
-                        onSaveProfile = { viewModel.saveAiProfile(it) },
+                        onOpenEditProfile = { profile ->
+                            editingAiProfile = profile
+                            showAiProfileEditor = true
+                        },
                         onDeleteProfile = { viewModel.deleteAiProfile(it) },
                         onSetActiveProfile = { viewModel.setActiveAiProfile(it) },
                         onTestProfile = { profile -> viewModel.testAiProfile(profile) {} },
@@ -394,37 +447,6 @@ private fun SparkLogRoot(
                 }
             }
         }
-    }
-
-    if (showCaptureSheet) {
-        QuickCaptureSheet(
-            editingItem = editingItem,
-            draftStore = viewModel.draftStore,
-            onDraftSavedToast = {
-                viewModel.showInfoMessage("已自动保留刚才编辑的内容，下次打开自动恢复")
-            },
-            onDismiss = {
-                showCaptureSheet = false
-                editingItem = null
-            },
-            onSave = { title, category, tags, status, motivation, excitement, barrier, refNotes, excludeAi ->
-                val editingId = editingItem?.id
-                viewModel.createOrUpdateItem(
-                    existingId = editingId,
-                    title = title,
-                    category = category,
-                    tags = tags,
-                    status = status,
-                    motivation = motivation,
-                    excitement = excitement,
-                    barrier = barrier,
-                    referenceNotes = refNotes,
-                    excludeFromGlobalAi = excludeAi
-                )
-                showCaptureSheet = false
-                editingItem = null
-            }
-        )
     }
 
     pendingImportJson?.let { raw ->
