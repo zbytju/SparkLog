@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">拾趣</string>
+    <string name="widget_name">拾趣 · 探索看板</string>
+    <string name="widget_desc">展示当前行动中的新事物与掌握进度，一键记录新灵感</string>
+</resources>

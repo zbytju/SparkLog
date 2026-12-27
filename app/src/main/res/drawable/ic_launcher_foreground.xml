@@ -1,0 +1,18 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Celadon rounded journal seal -->
+    <path
+        android:fillColor="#2D6A5F"
+        android:pathData="M34,26 L74,26 C78.4,26 82,29.6 82,34 L82,74 C82,78.4 78.4,82 74,82 L34,82 C29.6,82 26,78.4 26,74 L26,34 C26,29.6 29.6,26 34,26 Z" />
+    <!-- Warm four-point spark star -->
+    <path
+        android:fillColor="#FAF6EE"
+        android:pathData="M54,34 C55.6,45.5 62.5,52.4 74,54 C62.5,55.6 55.6,62.5 54,74 C52.4,62.5 45.5,55.6 34,54 C45.5,52.4 52.4,45.5 54,34 Z" />
+    <!-- Amber accent dot -->
+    <path
+        android:fillColor="#E09443"
+        android:pathData="M70,38 A4.2,4.2 0 1,0 70,46.4 A4.2,4.2 0 1,0 70,38 Z" />
+</vector>
