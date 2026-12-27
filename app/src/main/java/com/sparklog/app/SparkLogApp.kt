@@ -1,6 +1,7 @@
 package com.sparklog.app
 
 import android.app.Application
+import com.sparklog.app.data.local.DraftStore
 import com.sparklog.app.data.local.SettingsStore
 import com.sparklog.app.data.local.SparkDatabase
 import com.sparklog.app.data.repository.SparkRepository
@@ -16,6 +17,8 @@ class SparkLogApp : Application() {
         private set
     lateinit var settingsStore: SettingsStore
         private set
+    lateinit var draftStore: DraftStore
+        private set
     lateinit var repository: SparkRepository
         private set
 
@@ -25,6 +28,7 @@ class SparkLogApp : Application() {
         super.onCreate()
         database = SparkDatabase.getInstance(this)
         settingsStore = SettingsStore(this)
+        draftStore = DraftStore(this)
         repository = SparkRepository(
             context = this,
             dao = database.sparkDao(),

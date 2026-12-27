@@ -47,6 +47,7 @@ class SparkViewModel(application: Application) : AndroidViewModel(application) {
 
     private val app = application as SparkLogApp
     private val repo = app.repository
+    val draftStore = app.draftStore
 
     val allItems: StateFlow<List<SparkWithDetails>> = repo.allItemsFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -78,6 +79,10 @@ class SparkViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun toast(msg: String) {
         _messages.tryEmit(msg)
+    }
+
+    fun showInfoMessage(msg: String) {
+        toast(msg)
     }
 
     /**
@@ -221,6 +226,11 @@ class SparkViewModel(application: Application) : AndroidViewModel(application) {
     fun deleteItem(itemId: String, onDeleted: () -> Unit = {}) {
         viewModelScope.launch {
             autoAnalysisJobs.remove(itemId)?.cancel()
+            draftStore.clearItemDraft(itemId)
+            draftStore.clearActionLogDraft(itemId)
+            draftStore.clearMilestoneDraft(itemId)
+            draftStore.clearReflectionDraft(itemId, ExplorationStatus.MASTERED.name)
+            draftStore.clearReflectionDraft(itemId, ExplorationStatus.SETTLED.name)
             repo.deleteItem(itemId)
             toast("已删除该条目")
             onDeleted()
@@ -367,6 +377,7 @@ class SparkViewModel(application: Application) : AndroidViewModel(application) {
 
     fun deleteAiProfile(profileId: String) {
         viewModelScope.launch {
+            draftStore.clearAiProfileDraft(profileId)
             repo.settingsStore.deleteAiProfile(profileId)
             toast("已删除模型配置")
         }

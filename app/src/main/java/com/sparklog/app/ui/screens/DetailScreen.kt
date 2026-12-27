@@ -67,6 +67,7 @@ import com.sparklog.app.data.ai.ItemDiagnosisResponse
 import com.sparklog.app.data.ai.RoadmapMilestoneDto
 import com.sparklog.app.data.ai.RoadmapResponse
 import com.sparklog.app.data.backup.BackupManager
+import com.sparklog.app.data.local.DraftStore
 import com.sparklog.app.data.local.MilestoneEntity
 import com.sparklog.app.data.local.SparkWithDetails
 import com.sparklog.app.data.model.AiAnalysisType
@@ -91,8 +92,10 @@ import kotlin.math.roundToInt
 @Composable
 fun DetailScreen(
     detail: SparkWithDetails,
+    draftStore: DraftStore,
     hasAiProfile: Boolean,
     aiBusy: AiTaskBusyState,
+    onDraftSavedToast: () -> Unit,
     onBack: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
@@ -731,6 +734,9 @@ fun DetailScreen(
 
     if (showAddMilestone) {
         AddMilestoneDialog(
+            itemId = item.id,
+            draftStore = draftStore,
+            onDraftSavedToast = onDraftSavedToast,
             onDismiss = { showAddMilestone = false },
             onAdd = { t, n ->
                 onAddMilestone(t, n)
@@ -741,7 +747,10 @@ fun DetailScreen(
 
     if (showAddLog) {
         ActionLogSheet(
+            itemId = item.id,
             itemTitle = item.title,
+            draftStore = draftStore,
+            onDraftSavedToast = onDraftSavedToast,
             onDismiss = { showAddLog = false },
             onSave = { content, blocker, mins ->
                 onAddActionLog(content, blocker, mins)
@@ -752,8 +761,11 @@ fun DetailScreen(
 
     pendingStatusDialog?.let { target ->
         StatusReflectionDialog(
+            itemId = item.id,
             targetStatus = target,
             initialReflection = item.reflectionNote,
+            draftStore = draftStore,
+            onDraftSavedToast = onDraftSavedToast,
             onDismiss = { pendingStatusDialog = null },
             onConfirm = { note ->
                 onUpdateStatus(target, note)

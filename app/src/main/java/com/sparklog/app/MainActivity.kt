@@ -226,8 +226,12 @@ private fun SparkLogRoot(
         Box(modifier = Modifier.fillMaxSize()) {
             DetailScreen(
                 detail = activeDetail,
+                draftStore = viewModel.draftStore,
                 hasAiProfile = settings.activeProfile != null,
                 aiBusy = aiBusy,
+                onDraftSavedToast = {
+                    viewModel.showInfoMessage("已自动保留刚才编辑的内容，下次打开自动恢复")
+                },
                 onBack = { activeDetailId = null },
                 onEdit = {
                     editingItem = activeDetail.item
@@ -351,9 +355,13 @@ private fun SparkLogRoot(
 
                     MainTab.SETTINGS -> SettingsScreen(
                         settings = settings,
+                        draftStore = viewModel.draftStore,
                         testingProfileId = aiBusy.testingProfileId,
                         hasSampleItems = allItems.any { it.item.isSample },
                         totalItemCount = allItems.size,
+                        onDraftSavedToast = {
+                            viewModel.showInfoMessage("已自动保留刚才填写的配置内容")
+                        },
                         onSaveProfile = { viewModel.saveAiProfile(it) },
                         onDeleteProfile = { viewModel.deleteAiProfile(it) },
                         onSetActiveProfile = { viewModel.setActiveAiProfile(it) },
@@ -391,6 +399,10 @@ private fun SparkLogRoot(
     if (showCaptureSheet) {
         QuickCaptureSheet(
             editingItem = editingItem,
+            draftStore = viewModel.draftStore,
+            onDraftSavedToast = {
+                viewModel.showInfoMessage("已自动保留刚才编辑的内容，下次打开自动恢复")
+            },
             onDismiss = {
                 showCaptureSheet = false
                 editingItem = null

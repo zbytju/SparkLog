@@ -1,12 +1,14 @@
 package com.sparklog.app.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -36,6 +38,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -43,17 +46,57 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.sparklog.app.data.local.ActionLogDraft
+import com.sparklog.app.data.local.DraftStore
+import com.sparklog.app.data.local.MilestoneDraft
+import com.sparklog.app.data.local.ReflectionDraft
+import com.sparklog.app.data.local.SparkItemDraft
 import com.sparklog.app.data.local.SparkItemEntity
 import com.sparklog.app.data.model.EntryBarrier
 import com.sparklog.app.data.model.ExplorationStatus
 import com.sparklog.app.data.model.SparkCategories
+import com.sparklog.app.ui.theme.LocalSparkColors
+
+@Composable
+fun DraftRestoredBanner(
+    text: String,
+    resetLabel: String,
+    onReset: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(LocalSparkColors.current.amberContainer.copy(alpha = 0.7f))
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelSmall,
+            color = LocalSparkColors.current.onAmberContainer,
+            modifier = Modifier.weight(1f)
+        )
+        TextButton(
+            onClick = onReset,
+            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
+        ) {
+            Text(resetLabel, style = MaterialTheme.typography.labelSmall)
+        }
+    }
+}
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun QuickCaptureSheet(
     editingItem: SparkItemEntity? = null,
+    draftStore: DraftStore,
+    onDraftSavedToast: () -> Unit = {},
     onDismiss: () -> Unit,
     onSave: (
         title: String,
@@ -68,20 +111,109 @@ fun QuickCaptureSheet(
     ) -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    var title by remember(editingItem?.id) { mutableStateOf(editingItem?.title.orEmpty()) }
-    var category by remember(editingItem?.id) { mutableStateOf(editingItem?.category ?: SparkCategories.defaults.first()) }
-    var status by remember(editingItem?.id) { mutableStateOf(editingItem?.statusEnum ?: ExplorationStatus.SPARK) }
-    var showAdvanced by remember(editingItem?.id) { mutableStateOf(editingItem != null) }
+    val savedDraft = remember(editingItem?.id) { draftStore.loadItemDraft(editingItem?.id) }
 
-    var motivation by remember(editingItem?.id) { mutableStateOf(editingItem?.motivation.orEmpty()) }
-    var excitement by remember(editingItem?.id) { mutableIntStateOf(editingItem?.excitement ?: 4) }
-    var barrier by remember(editingItem?.id) { mutableStateOf(editingItem?.barrierEnum ?: EntryBarrier.LOW) }
-    var tags by remember(editingItem?.id) { mutableStateOf(editingItem?.tags.orEmpty()) }
-    var referenceNotes by remember(editingItem?.id) { mutableStateOf(editingItem?.referenceNotes.orEmpty()) }
-    var excludeFromGlobalAi by remember(editingItem?.id) { mutableStateOf(editingItem?.excludeFromGlobalAi ?: false) }
+    var restoredFromDraft by remember(editingItem?.id) { mutableStateOf(savedDraft != null) }
+    var title by remember(editingItem?.id) {
+        mutableStateOf(savedDraft?.title ?: editingItem?.title.orEmpty())
+    }
+    var category by remember(editingItem?.id) {
+        mutableStateOf(
+            savedDraft?.category?.takeIf { it.isNotBlank() }
+                ?: editingItem?.category
+                ?: SparkCategories.defaults.first()
+        )
+    }
+    var status by remember(editingItem?.id) {
+        mutableStateOf(
+            savedDraft?.statusName?.takeIf { it.isNotBlank() }?.let { ExplorationStatus.fromName(it) }
+                ?: editingItem?.statusEnum
+                ?: ExplorationStatus.SPARK
+        )
+    }
+    var showAdvanced by remember(editingItem?.id) {
+        mutableStateOf(
+            savedDraft?.showAdvanced
+                ?: (editingItem != null)
+        )
+    }
+
+    var motivation by remember(editingItem?.id) {
+        mutableStateOf(savedDraft?.motivation ?: editingItem?.motivation.orEmpty())
+    }
+    var excitement by remember(editingItem?.id) {
+        mutableIntStateOf(savedDraft?.excitement ?: editingItem?.excitement ?: 4)
+    }
+    var barrier by remember(editingItem?.id) {
+        mutableStateOf(
+            savedDraft?.barrierName?.takeIf { it.isNotBlank() }?.let { EntryBarrier.fromName(it) }
+                ?: editingItem?.barrierEnum
+                ?: EntryBarrier.LOW
+        )
+    }
+    var tags by remember(editingItem?.id) {
+        mutableStateOf(savedDraft?.tags ?: editingItem?.tags.orEmpty())
+    }
+    var referenceNotes by remember(editingItem?.id) {
+        mutableStateOf(savedDraft?.referenceNotes ?: editingItem?.referenceNotes.orEmpty())
+    }
+    var excludeFromGlobalAi by remember(editingItem?.id) {
+        mutableStateOf(savedDraft?.excludeFromGlobalAi ?: editingItem?.excludeFromGlobalAi ?: false)
+    }
+
+    fun buildCurrentDraft(): SparkItemDraft = SparkItemDraft(
+        title = title,
+        category = category,
+        tags = tags,
+        statusName = status.name,
+        motivation = motivation,
+        excitement = excitement,
+        barrierName = barrier.name,
+        referenceNotes = referenceNotes,
+        excludeFromGlobalAi = excludeFromGlobalAi,
+        showAdvanced = showAdvanced,
+        updatedAt = System.currentTimeMillis()
+    )
+
+    fun hasChangesToPreserve(): Boolean {
+        val current = buildCurrentDraft()
+        return if (editingItem == null) {
+            current.hasMeaningfulContent()
+        } else {
+            title != editingItem.title ||
+                category != editingItem.category ||
+                tags != editingItem.tags ||
+                status != editingItem.statusEnum ||
+                motivation != editingItem.motivation ||
+                excitement != editingItem.excitement ||
+                barrier != editingItem.barrierEnum ||
+                referenceNotes != editingItem.referenceNotes ||
+                excludeFromGlobalAi != editingItem.excludeFromGlobalAi
+        }
+    }
+
+    // Continuous auto-save while editing so even sudden Back or process kill never loses input
+    LaunchedEffect(
+        title, category, status, showAdvanced, motivation,
+        excitement, barrier, tags, referenceNotes, excludeFromGlobalAi
+    ) {
+        if (hasChangesToPreserve()) {
+            draftStore.saveItemDraft(editingItem?.id, buildCurrentDraft())
+        } else {
+            draftStore.clearItemDraft(editingItem?.id)
+        }
+    }
+
+    fun handleDismissPreservingDraft() {
+        if (hasChangesToPreserve()) {
+            draftStore.saveItemDraft(editingItem?.id, buildCurrentDraft())
+            onDraftSavedToast()
+        }
+        onDismiss()
+    }
 
     ModalBottomSheet(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { handleDismissPreservingDraft() },
         sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.background
     ) {
@@ -99,10 +231,32 @@ fun QuickCaptureSheet(
             )
             Spacer(Modifier.height(4.dp))
             Text(
-                text = "先填标题和分类就能入池，其余细节随时补充。",
+                text = "先填标题和分类就能入池，其余细节随时补充；返回时会自动暂存未提交内容。",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+
+            if (restoredFromDraft) {
+                Spacer(Modifier.height(10.dp))
+                DraftRestoredBanner(
+                    text = "已自动恢复上次未保存的编辑内容",
+                    resetLabel = if (editingItem == null) "清空草稿" else "恢复原值",
+                    onReset = {
+                        draftStore.clearItemDraft(editingItem?.id)
+                        restoredFromDraft = false
+                        title = editingItem?.title.orEmpty()
+                        category = editingItem?.category ?: SparkCategories.defaults.first()
+                        status = editingItem?.statusEnum ?: ExplorationStatus.SPARK
+                        showAdvanced = editingItem != null
+                        motivation = editingItem?.motivation.orEmpty()
+                        excitement = editingItem?.excitement ?: 4
+                        barrier = editingItem?.barrierEnum ?: EntryBarrier.LOW
+                        tags = editingItem?.tags.orEmpty()
+                        referenceNotes = editingItem?.referenceNotes.orEmpty()
+                        excludeFromGlobalAi = editingItem?.excludeFromGlobalAi ?: false
+                    }
+                )
+            }
 
             Spacer(Modifier.height(16.dp))
 
@@ -296,14 +450,15 @@ fun QuickCaptureSheet(
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 OutlinedButton(
-                    onClick = onDismiss,
+                    onClick = { handleDismissPreservingDraft() },
                     modifier = Modifier.weight(1f),
                     shape = RoundedCornerShape(14.dp)
                 ) {
-                    Text("取消")
+                    Text("暂存返回")
                 }
                 Button(
                     onClick = {
+                        draftStore.clearItemDraft(editingItem?.id)
                         onSave(
                             title,
                             category,
@@ -332,19 +487,48 @@ fun QuickCaptureSheet(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ActionLogSheet(
+    itemId: String,
     itemTitle: String,
+    draftStore: DraftStore,
+    onDraftSavedToast: () -> Unit = {},
     onDismiss: () -> Unit,
     onSave: (content: String, blocker: String, durationMinutes: Int) -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    var content by remember { mutableStateOf("") }
-    var blocker by remember { mutableStateOf("") }
-    var minutesText by remember { mutableStateOf("30") }
+    val savedDraft = remember(itemId) { draftStore.loadActionLogDraft(itemId) }
+
+    var restoredFromDraft by remember(itemId) { mutableStateOf(savedDraft != null) }
+    var content by remember(itemId) { mutableStateOf(savedDraft?.content.orEmpty()) }
+    var blocker by remember(itemId) { mutableStateOf(savedDraft?.blocker.orEmpty()) }
+    var minutesText by remember(itemId) { mutableStateOf(savedDraft?.minutesText ?: "30") }
 
     val quickDurations = listOf(15, 30, 45, 60, 90)
 
+    LaunchedEffect(content, blocker, minutesText) {
+        val draft = ActionLogDraft(
+            content = content,
+            blocker = blocker,
+            minutesText = minutesText,
+            updatedAt = System.currentTimeMillis()
+        )
+        if (draft.hasMeaningfulContent()) {
+            draftStore.saveActionLogDraft(itemId, draft)
+        } else {
+            draftStore.clearActionLogDraft(itemId)
+        }
+    }
+
+    fun handleDismissPreservingDraft() {
+        val draft = ActionLogDraft(content = content, blocker = blocker, minutesText = minutesText)
+        if (draft.hasMeaningfulContent()) {
+            draftStore.saveActionLogDraft(itemId, draft)
+            onDraftSavedToast()
+        }
+        onDismiss()
+    }
+
     ModalBottomSheet(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { handleDismissPreservingDraft() },
         sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.background
     ) {
@@ -365,6 +549,21 @@ fun ActionLogSheet(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+
+            if (restoredFromDraft) {
+                Spacer(Modifier.height(10.dp))
+                DraftRestoredBanner(
+                    text = "已自动恢复上次未提交的行动日志草稿",
+                    resetLabel = "清空草稿",
+                    onReset = {
+                        draftStore.clearActionLogDraft(itemId)
+                        restoredFromDraft = false
+                        content = ""
+                        blocker = ""
+                        minutesText = "30"
+                    }
+                )
+            }
 
             Spacer(Modifier.height(16.dp))
 
@@ -432,14 +631,15 @@ fun ActionLogSheet(
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 OutlinedButton(
-                    onClick = onDismiss,
+                    onClick = { handleDismissPreservingDraft() },
                     modifier = Modifier.weight(1f),
                     shape = RoundedCornerShape(14.dp)
                 ) {
-                    Text("取消")
+                    Text("暂存返回")
                 }
                 Button(
                     onClick = {
+                        draftStore.clearActionLogDraft(itemId)
                         onSave(content, blocker, minutesText.toIntOrNull() ?: 0)
                     },
                     enabled = content.isNotBlank(),
@@ -456,17 +656,52 @@ fun ActionLogSheet(
 
 @Composable
 fun AddMilestoneDialog(
+    itemId: String,
+    draftStore: DraftStore,
+    onDraftSavedToast: () -> Unit = {},
     onDismiss: () -> Unit,
     onAdd: (title: String, note: String) -> Unit
 ) {
-    var title by remember { mutableStateOf("") }
-    var note by remember { mutableStateOf("") }
+    val savedDraft = remember(itemId) { draftStore.loadMilestoneDraft(itemId) }
+    var restoredFromDraft by remember(itemId) { mutableStateOf(savedDraft != null) }
+    var title by remember(itemId) { mutableStateOf(savedDraft?.title.orEmpty()) }
+    var note by remember(itemId) { mutableStateOf(savedDraft?.note.orEmpty()) }
+
+    LaunchedEffect(title, note) {
+        val draft = MilestoneDraft(title = title, note = note, updatedAt = System.currentTimeMillis())
+        if (draft.hasMeaningfulContent()) {
+            draftStore.saveMilestoneDraft(itemId, draft)
+        } else {
+            draftStore.clearMilestoneDraft(itemId)
+        }
+    }
+
+    fun handleDismissPreservingDraft() {
+        val draft = MilestoneDraft(title = title, note = note)
+        if (draft.hasMeaningfulContent()) {
+            draftStore.saveMilestoneDraft(itemId, draft)
+            onDraftSavedToast()
+        }
+        onDismiss()
+    }
 
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { handleDismissPreservingDraft() },
         title = { Text("添加里程碑步骤", style = MaterialTheme.typography.titleLarge) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (restoredFromDraft) {
+                    DraftRestoredBanner(
+                        text = "已恢复上次未提交的步骤草稿",
+                        resetLabel = "清空",
+                        onReset = {
+                            draftStore.clearMilestoneDraft(itemId)
+                            restoredFromDraft = false
+                            title = ""
+                            note = ""
+                        }
+                    )
+                }
                 OutlinedTextField(
                     value = title,
                     onValueChange = { title = it },
@@ -489,26 +724,55 @@ fun AddMilestoneDialog(
         },
         confirmButton = {
             Button(
-                onClick = { onAdd(title, note) },
+                onClick = {
+                    draftStore.clearMilestoneDraft(itemId)
+                    onAdd(title, note)
+                },
                 enabled = title.isNotBlank()
             ) {
                 Text("添加")
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("取消") }
+            TextButton(onClick = { handleDismissPreservingDraft() }) { Text("暂存返回") }
         }
     )
 }
 
 @Composable
 fun StatusReflectionDialog(
+    itemId: String,
     targetStatus: ExplorationStatus,
     initialReflection: String,
+    draftStore: DraftStore,
+    onDraftSavedToast: () -> Unit = {},
     onDismiss: () -> Unit,
     onConfirm: (reflection: String) -> Unit
 ) {
-    var note by remember { mutableStateOf(initialReflection) }
+    val savedDraft = remember(itemId, targetStatus.name) {
+        draftStore.loadReflectionDraft(itemId, targetStatus.name)
+    }
+    var restoredFromDraft by remember(itemId, targetStatus.name) { mutableStateOf(savedDraft != null) }
+    var note by remember(itemId, targetStatus.name) {
+        mutableStateOf(savedDraft?.note ?: initialReflection)
+    }
+
+    LaunchedEffect(note) {
+        if (note != initialReflection && note.isNotBlank()) {
+            draftStore.saveReflectionDraft(itemId, targetStatus.name, ReflectionDraft(note = note))
+        } else if (note == initialReflection) {
+            draftStore.clearReflectionDraft(itemId, targetStatus.name)
+        }
+    }
+
+    fun handleDismissPreservingDraft() {
+        if (note != initialReflection && note.isNotBlank()) {
+            draftStore.saveReflectionDraft(itemId, targetStatus.name, ReflectionDraft(note = note))
+            onDraftSavedToast()
+        }
+        onDismiss()
+    }
+
     val heading = when (targetStatus) {
         ExplorationStatus.MASTERED -> "标记为「已掌握」"
         ExplorationStatus.SETTLED -> "标记为「已沉淀」"
@@ -521,10 +785,21 @@ fun StatusReflectionDialog(
     }
 
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { handleDismissPreservingDraft() },
         title = { Text(heading, style = MaterialTheme.typography.titleLarge) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (restoredFromDraft) {
+                    DraftRestoredBanner(
+                        text = "已恢复上次未提交的复盘草稿",
+                        resetLabel = "恢复原值",
+                        onReset = {
+                            draftStore.clearReflectionDraft(itemId, targetStatus.name)
+                            restoredFromDraft = false
+                            note = initialReflection
+                        }
+                    )
+                }
                 Text(
                     text = hint,
                     style = MaterialTheme.typography.bodySmall,
@@ -541,12 +816,15 @@ fun StatusReflectionDialog(
             }
         },
         confirmButton = {
-            Button(onClick = { onConfirm(note) }) {
+            Button(onClick = {
+                draftStore.clearReflectionDraft(itemId, targetStatus.name)
+                onConfirm(note)
+            }) {
                 Text("确认更新")
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("取消") }
+            TextButton(onClick = { handleDismissPreservingDraft() }) { Text("暂存返回") }
         }
     )
 }

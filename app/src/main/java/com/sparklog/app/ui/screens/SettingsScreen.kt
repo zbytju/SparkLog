@@ -48,6 +48,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -59,11 +60,14 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.sparklog.app.BuildConfig
+import com.sparklog.app.data.local.AiProfileDraft
+import com.sparklog.app.data.local.DraftStore
 import com.sparklog.app.data.local.SparkAppSettings
 import com.sparklog.app.data.model.AiPresets
 import com.sparklog.app.data.model.AiProviderProfile
 import com.sparklog.app.data.model.AiProviderType
 import com.sparklog.app.data.model.AppThemeMode
+import com.sparklog.app.ui.components.DraftRestoredBanner
 import com.sparklog.app.ui.components.PaperCard
 import com.sparklog.app.ui.components.SectionEyebrow
 import com.sparklog.app.ui.components.TagChip
@@ -74,9 +78,11 @@ import java.util.UUID
 @Composable
 fun SettingsScreen(
     settings: SparkAppSettings,
+    draftStore: DraftStore,
     testingProfileId: String?,
     hasSampleItems: Boolean,
     totalItemCount: Int,
+    onDraftSavedToast: () -> Unit,
     onSaveProfile: (AiProviderProfile) -> Unit,
     onDeleteProfile: (String) -> Unit,
     onSetActiveProfile: (String) -> Unit,
@@ -446,6 +452,8 @@ fun SettingsScreen(
     if (showCreateProfileSheet || editingProfile != null) {
         AiProfileEditorSheet(
             initial = editingProfile,
+            draftStore = draftStore,
+            onDraftSavedToast = onDraftSavedToast,
             onDismiss = {
                 showCreateProfileSheet = false
                 editingProfile = null
@@ -463,21 +471,84 @@ fun SettingsScreen(
 @Composable
 private fun AiProfileEditorSheet(
     initial: AiProviderProfile?,
+    draftStore: DraftStore,
+    onDraftSavedToast: () -> Unit,
     onDismiss: () -> Unit,
     onSave: (AiProviderProfile) -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    var name by remember(initial?.id) { mutableStateOf(initial?.name ?: "DeepSeek Chat") }
-    var providerType by remember(initial?.id) { mutableStateOf(initial?.providerType ?: AiProviderType.DEEPSEEK) }
-    var baseUrl by remember(initial?.id) { mutableStateOf(initial?.baseUrl ?: "https://api.deepseek.com/v1") }
-    var apiKey by remember(initial?.id) { mutableStateOf(initial?.apiKey ?: "") }
-    var model by remember(initial?.id) { mutableStateOf(initial?.model ?: "deepseek-chat") }
-    var enableThinking by remember(initial?.id) { mutableStateOf(initial?.enableThinking ?: false) }
-    var reasoningEffort by remember(initial?.id) { mutableStateOf(initial?.reasoningEffort ?: "medium") }
+    val savedDraft = remember(initial?.id) { draftStore.loadAiProfileDraft(initial?.id) }
+
+    var restoredFromDraft by remember(initial?.id) { mutableStateOf(savedDraft != null) }
+    var name by remember(initial?.id) { mutableStateOf(savedDraft?.name ?: initial?.name ?: "DeepSeek Chat") }
+    var providerType by remember(initial?.id) {
+        mutableStateOf(
+            savedDraft?.providerTypeName?.takeIf { it.isNotBlank() }
+                ?.let { raw -> AiProviderType.entries.firstOrNull { it.name == raw } }
+                ?: initial?.providerType
+                ?: AiProviderType.DEEPSEEK
+        )
+    }
+    var baseUrl by remember(initial?.id) {
+        mutableStateOf(savedDraft?.baseUrl ?: initial?.baseUrl ?: "https://api.deepseek.com/v1")
+    }
+    var apiKey by remember(initial?.id) { mutableStateOf(savedDraft?.apiKey ?: initial?.apiKey ?: "") }
+    var model by remember(initial?.id) { mutableStateOf(savedDraft?.model ?: initial?.model ?: "deepseek-chat") }
+    var enableThinking by remember(initial?.id) {
+        mutableStateOf(savedDraft?.enableThinking ?: initial?.enableThinking ?: false)
+    }
+    var reasoningEffort by remember(initial?.id) {
+        mutableStateOf(savedDraft?.reasoningEffort ?: initial?.reasoningEffort ?: "medium")
+    }
     var showKey by remember { mutableStateOf(false) }
 
+    fun currentDraft(): AiProfileDraft = AiProfileDraft(
+        name = name,
+        providerTypeName = providerType.name,
+        baseUrl = baseUrl,
+        apiKey = apiKey,
+        model = model,
+        enableThinking = enableThinking,
+        reasoningEffort = reasoningEffort,
+        updatedAt = System.currentTimeMillis()
+    )
+
+    fun hasChangesToPreserve(): Boolean {
+        return if (initial == null) {
+            apiKey.isNotBlank() ||
+                name != "DeepSeek Chat" ||
+                baseUrl != "https://api.deepseek.com/v1" ||
+                model != "deepseek-chat" ||
+                enableThinking
+        } else {
+            name != initial.name ||
+                providerType != initial.providerType ||
+                baseUrl != initial.baseUrl ||
+                apiKey != initial.apiKey ||
+                model != initial.model ||
+                enableThinking != initial.enableThinking ||
+                reasoningEffort != initial.reasoningEffort
+        }
+    }
+
+    LaunchedEffect(name, providerType, baseUrl, apiKey, model, enableThinking, reasoningEffort) {
+        if (hasChangesToPreserve()) {
+            draftStore.saveAiProfileDraft(initial?.id, currentDraft())
+        } else {
+            draftStore.clearAiProfileDraft(initial?.id)
+        }
+    }
+
+    fun handleDismissPreservingDraft() {
+        if (hasChangesToPreserve()) {
+            draftStore.saveAiProfileDraft(initial?.id, currentDraft())
+            onDraftSavedToast()
+        }
+        onDismiss()
+    }
+
     ModalBottomSheet(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { handleDismissPreservingDraft() },
         sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.background
     ) {
@@ -493,6 +564,25 @@ private fun AiProfileEditorSheet(
                 text = if (initial == null) "新增大模型配置" else "编辑大模型配置",
                 style = MaterialTheme.typography.headlineSmall
             )
+
+            if (restoredFromDraft) {
+                Spacer(Modifier.height(10.dp))
+                DraftRestoredBanner(
+                    text = "已自动恢复上次未保存的模型配置草稿",
+                    resetLabel = if (initial == null) "清空草稿" else "恢复原值",
+                    onReset = {
+                        draftStore.clearAiProfileDraft(initial?.id)
+                        restoredFromDraft = false
+                        name = initial?.name ?: "DeepSeek Chat"
+                        providerType = initial?.providerType ?: AiProviderType.DEEPSEEK
+                        baseUrl = initial?.baseUrl ?: "https://api.deepseek.com/v1"
+                        apiKey = initial?.apiKey ?: ""
+                        model = initial?.model ?: "deepseek-chat"
+                        enableThinking = initial?.enableThinking ?: false
+                        reasoningEffort = initial?.reasoningEffort ?: "medium"
+                    }
+                )
+            }
 
             Spacer(Modifier.height(12.dp))
             Text(
@@ -646,14 +736,15 @@ private fun AiProfileEditorSheet(
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 OutlinedButton(
-                    onClick = onDismiss,
+                    onClick = { handleDismissPreservingDraft() },
                     modifier = Modifier.weight(1f),
                     shape = RoundedCornerShape(14.dp)
                 ) {
-                    Text("取消")
+                    Text("暂存返回")
                 }
                 Button(
                     onClick = {
+                        draftStore.clearAiProfileDraft(initial?.id)
                         onSave(
                             AiProviderProfile(
                                 id = initial?.id ?: UUID.randomUUID().toString(),
