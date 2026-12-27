@@ -252,7 +252,7 @@ private fun SparkLogRoot(
                     }
                 },
                 onUpdateStatus = { st, note -> viewModel.updateStatus(activeDetail.item.id, st, note) },
-                onUpdateMastery = { pct, manual -> viewModel.updateMastery(activeDetail.item.id, pct, manual) },
+                onUpdateMastery = { pct, manual, triggerAi -> viewModel.updateMastery(activeDetail.item.id, pct, manual, triggerAi) },
                 onToggleExcludeGlobalAi = { ex -> viewModel.toggleExcludeFromGlobalAi(activeDetail.item.id, ex) },
                 onAddMilestone = { t, n -> viewModel.addMilestone(activeDetail.item.id, t, n) },
                 onImportAiMilestones = { list -> viewModel.importAiMilestones(activeDetail.item.id, list) },
@@ -328,6 +328,7 @@ private fun SparkLogRoot(
                         items = allItems,
                         insights = insights,
                         staleDaysThreshold = settings.staleDaysThreshold,
+                        aiBusy = aiBusy,
                         onItemClick = { id -> activeDetailId = id },
                         onQuickCapture = {
                             editingItem = null
@@ -357,6 +358,7 @@ private fun SparkLogRoot(
                         onDeleteProfile = { viewModel.deleteAiProfile(it) },
                         onSetActiveProfile = { viewModel.setActiveAiProfile(it) },
                         onTestProfile = { profile -> viewModel.testAiProfile(profile) {} },
+                        onSetAutoAnalyzeOnCardChange = { viewModel.setAutoAnalyzeOnCardChange(it) },
                         onSetThemeMode = { viewModel.setThemeMode(it) },
                         onUpdateReminders = { enabled, weekly, staleDays ->
                             if (enabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {

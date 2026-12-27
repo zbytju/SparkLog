@@ -27,6 +27,7 @@ import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -45,8 +46,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.sparklog.app.data.ai.AiJsonParser
 import com.sparklog.app.data.backup.BackupManager
 import com.sparklog.app.data.local.SparkWithDetails
+import com.sparklog.app.data.model.AiAnalysisType
 import com.sparklog.app.data.model.ExplorationStatus
 import com.sparklog.app.domain.LocalInsightsSnapshot
 import com.sparklog.app.domain.MasteryCalculator
@@ -57,6 +60,7 @@ import com.sparklog.app.ui.components.PaperCard
 import com.sparklog.app.ui.components.SparkDateFormatters
 import com.sparklog.app.ui.components.StatusPill
 import com.sparklog.app.ui.components.TagChip
+import com.sparklog.app.ui.state.AiTaskBusyState
 import com.sparklog.app.ui.theme.LocalSparkColors
 
 @Composable
@@ -64,6 +68,7 @@ fun ExploreScreen(
     items: List<SparkWithDetails>,
     insights: LocalInsightsSnapshot,
     staleDaysThreshold: Int,
+    aiBusy: AiTaskBusyState,
     onItemClick: (String) -> Unit,
     onQuickCapture: () -> Unit,
     onClearSamples: () -> Unit,
@@ -283,6 +288,7 @@ fun ExploreScreen(
                     detail = detail,
                     staleIdleDays = staleAlert?.idleDays,
                     staleThreshold = staleDaysThreshold,
+                    isAnalyzing = aiBusy.isItemAnalyzing(detail.item.id),
                     onClick = { onItemClick(detail.item.id) }
                 )
             }
@@ -330,11 +336,27 @@ private fun SparkExploreCard(
     detail: SparkWithDetails,
     staleIdleDays: Int?,
     staleThreshold: Int,
+    isAnalyzing: Boolean,
     onClick: () -> Unit
 ) {
     val item = detail.item
     val percent = remember(detail) { MasteryCalculator.effectiveMasteryPercent(detail) }
     val level = remember(percent) { MasteryCalculator.masteryLevelFor(percent) }
+    val latestAiTeaser = remember(detail.aiAnalyses) {
+        val latestDiag = detail.aiAnalyses
+            .filter { it.analysisType == AiAnalysisType.ITEM_DIAGNOSIS.name }
+            .maxByOrNull { it.createdAt }
+            ?.let { AiJsonParser.parseItemDiagnosis(it.payloadJson).getOrNull() }
+        if (latestDiag != null) {
+            latestDiag.verdictHeadline.ifBlank { latestDiag.nextMicroAction }
+        } else {
+            val latestRoad = detail.aiAnalyses
+                .filter { it.analysisType == AiAnalysisType.ITEM_ROADMAP.name }
+                .maxByOrNull { it.createdAt }
+                ?.let { AiJsonParser.parseRoadmap(it.payloadJson).getOrNull() }
+            latestRoad?.firstStep15Min?.ifBlank { latestRoad.overview }.orEmpty()
+        }
+    }
 
     PaperCard(onClick = onClick) {
         Row(
@@ -383,6 +405,56 @@ private fun SparkExploreCard(
             level = level,
             compact = true
         )
+
+        if (isAnalyzing) {
+            Spacer(Modifier.height(10.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f))
+                    .padding(horizontal = 10.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(13.dp),
+                    strokeWidth = 2.dp,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Text(
+                    text = "AI 正在自动分析这张卡片…",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    fontWeight = FontWeight.Medium
+                )
+            }
+        } else if (latestAiTeaser.isNotBlank()) {
+            Spacer(Modifier.height(10.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f))
+                    .padding(horizontal = 10.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.AutoAwesome,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(13.dp)
+                )
+                Text(
+                    text = latestAiTeaser,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
 
         Spacer(Modifier.height(10.dp))
 

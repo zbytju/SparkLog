@@ -81,6 +81,7 @@ fun SettingsScreen(
     onDeleteProfile: (String) -> Unit,
     onSetActiveProfile: (String) -> Unit,
     onTestProfile: (AiProviderProfile) -> Unit,
+    onSetAutoAnalyzeOnCardChange: (Boolean) -> Unit,
     onSetThemeMode: (AppThemeMode) -> Unit,
     onUpdateReminders: (enabled: Boolean, weeklyReview: Boolean, staleDays: Int) -> Unit,
     onExportJsonBackup: () -> Unit,
@@ -131,6 +132,34 @@ fun SettingsScreen(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+
+                Spacer(Modifier.height(12.dp))
+                HorizontalDivider(color = LocalSparkColors.current.hairline)
+                Spacer(Modifier.height(10.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "新增 / 修改卡片时自动 AI 分析",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Text(
+                            text = "新增卡片自动生成路线图与诊断；编辑卡片、记日志或勾选里程碑后自动防抖刷新进度诊断",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Switch(
+                        checked = settings.autoAnalyzeOnCardChange,
+                        onCheckedChange = onSetAutoAnalyzeOnCardChange
+                    )
+                }
 
                 Spacer(Modifier.height(12.dp))
 

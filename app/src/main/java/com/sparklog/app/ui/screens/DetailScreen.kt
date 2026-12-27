@@ -98,7 +98,7 @@ fun DetailScreen(
     onDelete: () -> Unit,
     onExportMarkdown: () -> Unit,
     onUpdateStatus: (ExplorationStatus, String?) -> Unit,
-    onUpdateMastery: (Int, Boolean) -> Unit,
+    onUpdateMastery: (Int, Boolean, Boolean) -> Unit,
     onToggleExcludeGlobalAi: (Boolean) -> Unit,
     onAddMilestone: (String, String) -> Unit,
     onImportAiMilestones: (List<RoadmapMilestoneDto>) -> Unit,
@@ -138,8 +138,8 @@ fun DetailScreen(
         latestDiagnosisEntity?.let { AiJsonParser.parseItemDiagnosis(it.payloadJson).getOrNull() }
     }
 
-    val isRoadmapBusy = aiBusy.roadmapItemId == item.id
-    val isDiagnosisBusy = aiBusy.diagnosisItemId == item.id
+    val isRoadmapBusy = aiBusy.isRoadmapBusy(item.id)
+    val isDiagnosisBusy = aiBusy.isDiagnosisBusy(item.id)
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -354,7 +354,7 @@ fun DetailScreen(
                         )
                         if (item.manualMasteryOverride) {
                             TextButton(
-                                onClick = { onUpdateMastery(effectivePercent, false) },
+                                onClick = { onUpdateMastery(effectivePercent, false, true) },
                                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
                             ) {
                                 Text("恢复自动估算", style = MaterialTheme.typography.labelSmall)
@@ -401,7 +401,7 @@ fun DetailScreen(
                                     )
                                     .clickable {
                                         sliderDraft = lvl.defaultPercent.toFloat()
-                                        onUpdateMastery(lvl.defaultPercent, true)
+                                        onUpdateMastery(lvl.defaultPercent, true, true)
                                     }
                                     .padding(vertical = 7.dp),
                                 contentAlignment = Alignment.Center
@@ -421,7 +421,7 @@ fun DetailScreen(
                         value = sliderDraft,
                         onValueChange = { sliderDraft = it },
                         onValueChangeFinished = {
-                            onUpdateMastery(sliderDraft.roundToInt(), true)
+                            onUpdateMastery(sliderDraft.roundToInt(), true, true)
                         },
                         valueRange = 0f..100f
                     )
@@ -463,7 +463,7 @@ fun DetailScreen(
 
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        text = "纯手动触发，仅在你点击按钮时请求已配置的大模型 API。",
+                        text = "每次新增或修改卡片会自动调用已配置的大模型更新分析，也可随时手动重新生成。",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -528,7 +528,7 @@ fun DetailScreen(
                         metaText = "${latestDiagnosisEntity.providerName} · ${SparkDateFormatters.dateTime(latestDiagnosisEntity.createdAt)}",
                         onApplyMastery = { pct ->
                             sliderDraft = pct.toFloat()
-                            onUpdateMastery(pct, true)
+                            onUpdateMastery(pct, true, false)
                         }
                     )
                 }

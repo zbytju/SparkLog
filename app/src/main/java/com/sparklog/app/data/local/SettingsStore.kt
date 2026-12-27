@@ -19,6 +19,7 @@ private val Context.sparkSettingsDataStore by preferencesDataStore(name = "spark
 data class SparkAppSettings(
     val aiProfiles: List<AiProviderProfile> = emptyList(),
     val activeAiProfileId: String? = null,
+    val autoAnalyzeOnCardChange: Boolean = true,
     val themeMode: AppThemeMode = AppThemeMode.SYSTEM,
     val reminderEnabled: Boolean = false,
     val weeklyReviewReminder: Boolean = true,
@@ -39,6 +40,7 @@ class SettingsStore(private val context: Context) {
     private object Keys {
         val AI_PROFILES = stringPreferencesKey("ai_profiles_json")
         val ACTIVE_AI_PROFILE_ID = stringPreferencesKey("active_ai_profile_id")
+        val AUTO_ANALYZE_ON_CARD_CHANGE = booleanPreferencesKey("auto_analyze_on_card_change")
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val REMINDER_ENABLED = booleanPreferencesKey("reminder_enabled")
         val WEEKLY_REVIEW_REMINDER = booleanPreferencesKey("weekly_review_reminder")
@@ -61,6 +63,7 @@ class SettingsStore(private val context: Context) {
         SparkAppSettings(
             aiProfiles = profiles,
             activeAiProfileId = prefs[Keys.ACTIVE_AI_PROFILE_ID],
+            autoAnalyzeOnCardChange = prefs[Keys.AUTO_ANALYZE_ON_CARD_CHANGE] ?: true,
             themeMode = themeMode,
             reminderEnabled = prefs[Keys.REMINDER_ENABLED] ?: false,
             weeklyReviewReminder = prefs[Keys.WEEKLY_REVIEW_REMINDER] ?: true,
@@ -112,6 +115,12 @@ class SettingsStore(private val context: Context) {
     suspend fun setActiveAiProfile(profileId: String) {
         context.sparkSettingsDataStore.edit { prefs ->
             prefs[Keys.ACTIVE_AI_PROFILE_ID] = profileId
+        }
+    }
+
+    suspend fun setAutoAnalyzeOnCardChange(enabled: Boolean) {
+        context.sparkSettingsDataStore.edit { prefs ->
+            prefs[Keys.AUTO_ANALYZE_ON_CARD_CHANGE] = enabled
         }
     }
 

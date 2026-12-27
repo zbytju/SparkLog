@@ -17,6 +17,10 @@ import com.sparklog.app.data.model.ExplorationStatus
 import com.sparklog.app.domain.AnalyticsEngine
 import com.sparklog.app.domain.LocalInsightsSnapshot
 import com.sparklog.app.reminder.ReminderScheduler
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -25,14 +29,19 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 data class AiTaskBusyState(
-    val roadmapItemId: String? = null,
-    val diagnosisItemId: String? = null,
+    val roadmapItemIds: Set<String> = emptySet(),
+    val diagnosisItemIds: Set<String> = emptySet(),
     val globalReviewRunning: Boolean = false,
     val testingProfileId: String? = null
-)
+) {
+    fun isRoadmapBusy(itemId: String): Boolean = itemId in roadmapItemIds
+    fun isDiagnosisBusy(itemId: String): Boolean = itemId in diagnosisItemIds
+    fun isItemAnalyzing(itemId: String): Boolean = itemId in roadmapItemIds || itemId in diagnosisItemIds
+}
 
 class SparkViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -62,11 +71,83 @@ class SparkViewModel(application: Application) : AndroidViewModel(application) {
     private val _aiBusy = MutableStateFlow(AiTaskBusyState())
     val aiBusy: StateFlow<AiTaskBusyState> = _aiBusy.asStateFlow()
 
+    private val autoAnalysisJobs = mutableMapOf<String, Job>()
+
     private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 8)
     val messages = _messages.asSharedFlow()
 
     private fun toast(msg: String) {
         _messages.tryEmit(msg)
+    }
+
+    /**
+     * Automatically calls the configured LLM whenever a card is created or modified.
+     * Uses per-item cancellation + optional debounce to avoid duplicate requests during rapid edits.
+     */
+    private fun scheduleAutoAnalysis(
+        itemId: String,
+        includeRoadmap: Boolean,
+        debounceMs: Long = 0L,
+        notifyIfUnconfigured: Boolean = false
+    ) {
+        autoAnalysisJobs.remove(itemId)?.cancel()
+        autoAnalysisJobs[itemId] = viewModelScope.launch {
+            if (debounceMs > 0L) {
+                delay(debounceMs)
+            }
+            val cfg = repo.settingsStore.getSettings()
+            if (!cfg.autoAnalyzeOnCardChange) return@launch
+            if (cfg.activeProfile == null) {
+                if (notifyIfUnconfigured) {
+                    toast("已保存卡片（在「设置」配置大模型 API 后将自动分析）")
+                }
+                return@launch
+            }
+
+            if (includeRoadmap) {
+                _aiBusy.update {
+                    it.copy(
+                        roadmapItemIds = it.roadmapItemIds + itemId,
+                        diagnosisItemIds = it.diagnosisItemIds + itemId
+                    )
+                }
+                try {
+                    val (roadmapRes, diagRes) = coroutineScope {
+                        val r = async { repo.generateItemRoadmap(itemId) }
+                        val d = async { repo.generateItemDiagnosis(itemId) }
+                        r.await() to d.await()
+                    }
+                    when {
+                        roadmapRes.isSuccess && diagRes.isSuccess ->
+                            toast("AI 已自动生成路线图与进度分析")
+                        roadmapRes.isSuccess ->
+                            toast("AI 已自动生成路线图")
+                        diagRes.isSuccess ->
+                            toast("AI 已自动完成进度分析")
+                        else ->
+                            toast("自动 AI 分析失败：${diagRes.exceptionOrNull()?.message ?: roadmapRes.exceptionOrNull()?.message ?: "请检查 API 配置"}")
+                    }
+                } finally {
+                    _aiBusy.update {
+                        it.copy(
+                            roadmapItemIds = it.roadmapItemIds - itemId,
+                            diagnosisItemIds = it.diagnosisItemIds - itemId
+                        )
+                    }
+                }
+            } else {
+                _aiBusy.update { it.copy(diagnosisItemIds = it.diagnosisItemIds + itemId) }
+                try {
+                    val diagRes = repo.generateItemDiagnosis(itemId)
+                    diagRes.fold(
+                        onSuccess = { toast("AI 已自动更新掌握度与进度分析") },
+                        onFailure = { toast("自动 AI 分析失败：${it.message ?: "请检查 API 配置"}") }
+                    )
+                } finally {
+                    _aiBusy.update { it.copy(diagnosisItemIds = it.diagnosisItemIds - itemId) }
+                }
+            }
+        }
     }
 
     fun createOrUpdateItem(
@@ -101,6 +182,12 @@ class SparkViewModel(application: Application) : AndroidViewModel(application) {
             )
             toast(if (existingId == null) "已记入${status.label}" else "已更新条目")
             onDone(id)
+            scheduleAutoAnalysis(
+                itemId = id,
+                includeRoadmap = existingId == null,
+                debounceMs = 0L,
+                notifyIfUnconfigured = existingId == null
+            )
         }
     }
 
@@ -108,14 +195,18 @@ class SparkViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             repo.updateStatus(itemId, status, reflectionNote)
             toast("状态已更新为「${status.label}」")
+            scheduleAutoAnalysis(itemId = itemId, includeRoadmap = false, debounceMs = 600L)
         }
     }
 
-    fun updateMastery(itemId: String, percent: Int, manualOverride: Boolean) {
+    fun updateMastery(itemId: String, percent: Int, manualOverride: Boolean, triggerAi: Boolean = true) {
         viewModelScope.launch {
             repo.updateMasteryManual(itemId, percent, manualOverride)
             if (!manualOverride) {
                 toast("已恢复按里程碑与行动自动估算掌握度")
+            }
+            if (triggerAi) {
+                scheduleAutoAnalysis(itemId = itemId, includeRoadmap = false, debounceMs = 1500L)
             }
         }
     }
@@ -129,6 +220,7 @@ class SparkViewModel(application: Application) : AndroidViewModel(application) {
 
     fun deleteItem(itemId: String, onDeleted: () -> Unit = {}) {
         viewModelScope.launch {
+            autoAnalysisJobs.remove(itemId)?.cancel()
             repo.deleteItem(itemId)
             toast("已删除该条目")
             onDeleted()
@@ -140,6 +232,7 @@ class SparkViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             repo.addMilestone(itemId, title, note, isAiGenerated = false)
             toast("已添加里程碑")
+            scheduleAutoAnalysis(itemId = itemId, includeRoadmap = false, debounceMs = 1000L)
         }
     }
 
@@ -151,18 +244,21 @@ class SparkViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             repo.importAiMilestones(itemId, selected)
             toast("已导入 ${selected.size} 个 AI 里程碑")
+            scheduleAutoAnalysis(itemId = itemId, includeRoadmap = false, debounceMs = 1000L)
         }
     }
 
     fun toggleMilestone(milestone: MilestoneEntity) {
         viewModelScope.launch {
             repo.toggleMilestone(milestone)
+            scheduleAutoAnalysis(itemId = milestone.sparkItemId, includeRoadmap = false, debounceMs = 1500L)
         }
     }
 
     fun deleteMilestone(itemId: String, milestoneId: String) {
         viewModelScope.launch {
             repo.deleteMilestone(itemId, milestoneId)
+            scheduleAutoAnalysis(itemId = itemId, includeRoadmap = false, debounceMs = 1500L)
         }
     }
 
@@ -174,6 +270,7 @@ class SparkViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             repo.addActionLog(itemId, content, blocker, durationMinutes)
             toast("已记下一笔行动日志")
+            scheduleAutoAnalysis(itemId = itemId, includeRoadmap = false, debounceMs = 400L)
         }
     }
 
@@ -181,6 +278,7 @@ class SparkViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             repo.deleteActionLog(itemId, logId)
             toast("已删除该条日志")
+            scheduleAutoAnalysis(itemId = itemId, includeRoadmap = false, debounceMs = 1200L)
         }
     }
 
@@ -198,31 +296,37 @@ class SparkViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    // --- AI Actions (manual trigger only) ---
+    // --- AI Actions (auto-triggered on card add/edit + manual re-run anytime) ---
 
     fun generateItemRoadmap(itemId: String) {
-        if (_aiBusy.value.roadmapItemId != null) return
+        if (_aiBusy.value.isRoadmapBusy(itemId)) return
         viewModelScope.launch {
-            _aiBusy.value = _aiBusy.value.copy(roadmapItemId = itemId)
-            val result = repo.generateItemRoadmap(itemId)
-            _aiBusy.value = _aiBusy.value.copy(roadmapItemId = null)
-            result.fold(
-                onSuccess = { toast("AI 上手路线图已生成，可勾选导入里程碑") },
-                onFailure = { toast(it.message ?: "生成路线图失败") }
-            )
+            _aiBusy.update { it.copy(roadmapItemIds = it.roadmapItemIds + itemId) }
+            try {
+                val result = repo.generateItemRoadmap(itemId)
+                result.fold(
+                    onSuccess = { toast("AI 上手路线图已生成，可勾选导入里程碑") },
+                    onFailure = { toast(it.message ?: "生成路线图失败") }
+                )
+            } finally {
+                _aiBusy.update { it.copy(roadmapItemIds = it.roadmapItemIds - itemId) }
+            }
         }
     }
 
     fun generateItemDiagnosis(itemId: String) {
-        if (_aiBusy.value.diagnosisItemId != null) return
+        if (_aiBusy.value.isDiagnosisBusy(itemId)) return
         viewModelScope.launch {
-            _aiBusy.value = _aiBusy.value.copy(diagnosisItemId = itemId)
-            val result = repo.generateItemDiagnosis(itemId)
-            _aiBusy.value = _aiBusy.value.copy(diagnosisItemId = null)
-            result.fold(
-                onSuccess = { toast("AI 掌握度与卡点诊断已完成") },
-                onFailure = { toast(it.message ?: "进度诊断失败") }
-            )
+            _aiBusy.update { it.copy(diagnosisItemIds = it.diagnosisItemIds + itemId) }
+            try {
+                val result = repo.generateItemDiagnosis(itemId)
+                result.fold(
+                    onSuccess = { toast("AI 掌握度与卡点诊断已完成") },
+                    onFailure = { toast(it.message ?: "进度诊断失败") }
+                )
+            } finally {
+                _aiBusy.update { it.copy(diagnosisItemIds = it.diagnosisItemIds - itemId) }
+            }
         }
     }
 
@@ -272,6 +376,13 @@ class SparkViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             repo.settingsStore.setActiveAiProfile(profileId)
             toast("已切换当前生效模型")
+        }
+    }
+
+    fun setAutoAnalyzeOnCardChange(enabled: Boolean) {
+        viewModelScope.launch {
+            repo.settingsStore.setAutoAnalyzeOnCardChange(enabled)
+            toast(if (enabled) "已开启卡片新增/修改自动 AI 分析" else "已切换为仅手动触发 AI 分析")
         }
     }
 
