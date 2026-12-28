@@ -1,10 +1,7 @@
 package com.sparklog.app.ui.screens
 
-import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -14,17 +11,13 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DeleteOutline
@@ -37,7 +30,6 @@ import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.WifiTethering
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -45,13 +37,9 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -74,6 +62,7 @@ import com.sparklog.app.data.model.AiProviderType
 import com.sparklog.app.data.model.AppThemeMode
 import com.sparklog.app.ui.components.DraftRestoredBanner
 import com.sparklog.app.ui.components.PaperCard
+import com.sparklog.app.ui.components.ScrollAwareModalBottomSheet
 import com.sparklog.app.ui.components.SectionEyebrow
 import com.sparklog.app.ui.components.TagChip
 import com.sparklog.app.ui.theme.LocalSparkColors
@@ -451,7 +440,7 @@ fun SettingsScreen(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AiProfileEditorScreen(
     initial: AiProviderProfile?,
@@ -522,7 +511,7 @@ fun AiProfileEditorScreen(
         }
     }
 
-    fun handleBackPreservingDraft() {
+    fun handleDismissPreservingDraft() {
         if (hasChangesToPreserve()) {
             draftStore.saveAiProfileDraft(initial?.id, currentDraft())
             onDraftSavedToast()
@@ -547,98 +536,45 @@ fun AiProfileEditorScreen(
         )
     }
 
-    BackHandler { handleBackPreservingDraft() }
-
-    Scaffold(
-        modifier = Modifier.fillMaxSize(),
-        containerColor = MaterialTheme.colorScheme.background,
-        topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        text = if (initial == null) "新增大模型配置" else "编辑大模型配置",
-                        style = MaterialTheme.typography.titleLarge
-                    )
-                },
-                navigationIcon = {
-                    IconButton(onClick = { handleBackPreservingDraft() }) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "返回并暂存")
-                    }
-                },
-                actions = {
-                    TextButton(
-                        onClick = { submitProfile() },
-                        enabled = baseUrl.isNotBlank() && model.isNotBlank() && apiKey.isNotBlank()
-                    ) {
-                        Text("保存")
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background
-                )
+    ScrollAwareModalBottomSheet(
+        onDismissRequest = { handleDismissPreservingDraft() }
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = if (initial == null) "新增大模型配置" else "编辑大模型配置",
+                style = MaterialTheme.typography.headlineSmall,
+                modifier = Modifier.weight(1f)
             )
-        },
-        bottomBar = {
-            Surface(
-                color = MaterialTheme.colorScheme.background,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .navigationBarsPadding()
-                    .imePadding()
+            TextButton(
+                onClick = { submitProfile() },
+                enabled = baseUrl.isNotBlank() && model.isNotBlank() && apiKey.isNotBlank()
             ) {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    HorizontalDivider(color = LocalSparkColors.current.hairline)
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 20.dp, vertical = 12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        OutlinedButton(
-                            onClick = { handleBackPreservingDraft() },
-                            modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(14.dp)
-                        ) {
-                            Text("暂存返回")
-                        }
-                        Button(
-                            onClick = { submitProfile() },
-                            enabled = baseUrl.isNotBlank() && model.isNotBlank() && apiKey.isNotBlank(),
-                            modifier = Modifier.weight(1.5f),
-                            shape = RoundedCornerShape(14.dp)
-                        ) {
-                            Text("保存并启用")
-                        }
-                    }
-                }
+                Text("保存")
             }
         }
-    ) { innerPadding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 8.dp)
-        ) {
-            if (restoredFromDraft) {
-                DraftRestoredBanner(
-                    text = "已自动恢复上次未保存的模型配置草稿",
-                    resetLabel = if (initial == null) "清空草稿" else "恢复原值",
-                    onReset = {
-                        draftStore.clearAiProfileDraft(initial?.id)
-                        restoredFromDraft = false
-                        name = initial?.name ?: "DeepSeek Chat"
-                        providerType = initial?.providerType ?: AiProviderType.DEEPSEEK
-                        baseUrl = initial?.baseUrl ?: "https://api.deepseek.com/v1"
-                        apiKey = initial?.apiKey ?: ""
-                        model = initial?.model ?: "deepseek-chat"
-                        enableThinking = initial?.enableThinking ?: false
-                        reasoningEffort = initial?.reasoningEffort ?: "medium"
-                    }
-                )
-                Spacer(Modifier.height(10.dp))
-            }
+
+        if (restoredFromDraft) {
+            Spacer(Modifier.height(10.dp))
+            DraftRestoredBanner(
+                text = "已自动恢复上次未保存的模型配置草稿",
+                resetLabel = if (initial == null) "清空草稿" else "恢复原值",
+                onReset = {
+                    draftStore.clearAiProfileDraft(initial?.id)
+                    restoredFromDraft = false
+                    name = initial?.name ?: "DeepSeek Chat"
+                    providerType = initial?.providerType ?: AiProviderType.DEEPSEEK
+                    baseUrl = initial?.baseUrl ?: "https://api.deepseek.com/v1"
+                    apiKey = initial?.apiKey ?: ""
+                    model = initial?.model ?: "deepseek-chat"
+                    enableThinking = initial?.enableThinking ?: false
+                    reasoningEffort = initial?.reasoningEffort ?: "medium"
+                }
+            )
+        }
 
             Spacer(Modifier.height(12.dp))
             Text(
@@ -786,7 +722,26 @@ fun AiProfileEditorScreen(
                 }
             }
 
-            Spacer(Modifier.height(32.dp))
+        Spacer(Modifier.height(20.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            OutlinedButton(
+                onClick = { handleDismissPreservingDraft() },
+                modifier = Modifier.weight(1f),
+                shape = RoundedCornerShape(14.dp)
+            ) {
+                Text("暂存返回")
+            }
+            Button(
+                onClick = { submitProfile() },
+                enabled = baseUrl.isNotBlank() && model.isNotBlank() && apiKey.isNotBlank(),
+                modifier = Modifier.weight(1.4f),
+                shape = RoundedCornerShape(14.dp)
+            ) {
+                Text("保存并启用")
+            }
         }
     }
 }

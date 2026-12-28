@@ -144,21 +144,6 @@ fun DetailScreen(
     val isRoadmapBusy = aiBusy.isRoadmapBusy(item.id)
     val isDiagnosisBusy = aiBusy.isDiagnosisBusy(item.id)
 
-    if (showAddLog) {
-        ActionLogSheet(
-            itemId = item.id,
-            itemTitle = item.title,
-            draftStore = draftStore,
-            onDraftSavedToast = onDraftSavedToast,
-            onDismiss = { showAddLog = false },
-            onSave = { content, blocker, mins ->
-                onAddActionLog(content, blocker, mins)
-                showAddLog = false
-            }
-        )
-        return
-    }
-
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
@@ -756,6 +741,20 @@ fun DetailScreen(
             onAdd = { t, n ->
                 onAddMilestone(t, n)
                 showAddMilestone = false
+            }
+        )
+    }
+
+    if (showAddLog) {
+        ActionLogSheet(
+            itemId = item.id,
+            itemTitle = item.title,
+            draftStore = draftStore,
+            onDraftSavedToast = onDraftSavedToast,
+            onDismiss = { showAddLog = false },
+            onSave = { content, blocker, mins ->
+                onAddActionLog(content, blocker, mins)
+                showAddLog = false
             }
         )
     }

@@ -1,6 +1,5 @@
 package com.sparklog.app.ui.components
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -12,38 +11,26 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -98,11 +85,7 @@ fun DraftRestoredBanner(
     }
 }
 
-/**
- * Full-screen editor for creating or editing a Spark item.
- * Never uses a swipe-to-dismiss bottom sheet so vertical scrolling never conflicts with dismissal.
- */
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun QuickCaptureSheet(
     editingItem: SparkItemEntity? = null,
@@ -213,7 +196,7 @@ fun QuickCaptureSheet(
         }
     }
 
-    fun handleBackPreservingDraft() {
+    fun handleDismissPreservingDraft() {
         if (hasChangesToPreserve()) {
             draftStore.saveItemDraft(editingItem?.id, buildCurrentDraft())
             onDraftSavedToast()
@@ -237,302 +220,264 @@ fun QuickCaptureSheet(
         )
     }
 
-    BackHandler { handleBackPreservingDraft() }
-
-    Scaffold(
-        modifier = Modifier.fillMaxSize(),
-        containerColor = MaterialTheme.colorScheme.background,
-        topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        text = if (editingItem == null) "记一条新事物" else "编辑探索条目",
-                        style = MaterialTheme.typography.titleLarge
-                    )
-                },
-                navigationIcon = {
-                    IconButton(onClick = { handleBackPreservingDraft() }) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "返回并暂存")
-                    }
-                },
-                actions = {
-                    TextButton(
-                        onClick = { submitSave() },
-                        enabled = title.isNotBlank()
-                    ) {
-                        Text(if (editingItem == null) "保存" else "保存修改")
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background
-                )
-            )
-        },
-        bottomBar = {
-            Surface(
-                color = MaterialTheme.colorScheme.background,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .navigationBarsPadding()
-                    .imePadding()
-            ) {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    HorizontalDivider(color = LocalSparkColors.current.hairline)
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 20.dp, vertical = 12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        OutlinedButton(
-                            onClick = { handleBackPreservingDraft() },
-                            modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(14.dp)
-                        ) {
-                            Text("暂存返回")
-                        }
-                        Button(
-                            onClick = { submitSave() },
-                            enabled = title.isNotBlank(),
-                            modifier = Modifier.weight(1.5f),
-                            shape = RoundedCornerShape(14.dp)
-                        ) {
-                            Text(if (editingItem == null) "收进手账" else "保存修改")
-                        }
-                    }
-                }
-            }
-        }
-    ) { innerPadding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 8.dp)
+    ScrollAwareModalBottomSheet(
+        onDismissRequest = { handleDismissPreservingDraft() }
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "先填标题和分类就能入池，其余细节随时补充；返回时会自动暂存未提交内容。",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                text = if (editingItem == null) "记一条想尝试的新事物" else "编辑探索条目",
+                style = MaterialTheme.typography.headlineSmall,
+                modifier = Modifier.weight(1f)
             )
-
-            if (restoredFromDraft) {
-                Spacer(Modifier.height(10.dp))
-                DraftRestoredBanner(
-                    text = "已自动恢复上次未保存的编辑内容",
-                    resetLabel = if (editingItem == null) "清空草稿" else "恢复原值",
-                    onReset = {
-                        draftStore.clearItemDraft(editingItem?.id)
-                        restoredFromDraft = false
-                        title = editingItem?.title.orEmpty()
-                        category = editingItem?.category ?: SparkCategories.defaults.first()
-                        status = editingItem?.statusEnum ?: ExplorationStatus.SPARK
-                        showAdvanced = editingItem != null
-                        motivation = editingItem?.motivation.orEmpty()
-                        excitement = editingItem?.excitement ?: 4
-                        barrier = editingItem?.barrierEnum ?: EntryBarrier.LOW
-                        tags = editingItem?.tags.orEmpty()
-                        referenceNotes = editingItem?.referenceNotes.orEmpty()
-                        excludeFromGlobalAi = editingItem?.excludeFromGlobalAi ?: false
-                    }
-                )
-            }
-
-            Spacer(Modifier.height(14.dp))
-
-            OutlinedTextField(
-                value = title,
-                onValueChange = { title = it },
-                label = { Text("想尝试什么技能或新鲜事？") },
-                placeholder = { Text("例如：学手冲咖啡、学 Rust、尝试攀岩") },
-                singleLine = true,
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            Spacer(Modifier.height(14.dp))
-
-            Text(
-                text = "分类",
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Spacer(Modifier.height(6.dp))
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            TextButton(
+                onClick = { submitSave() },
+                enabled = title.isNotBlank()
             ) {
-                SparkCategories.defaults.forEach { cat ->
-                    FilterChip(
-                        selected = category == cat,
-                        onClick = { category = cat },
-                        label = { Text(cat) }
-                    )
-                }
+                Text(if (editingItem == null) "保存" else "保存修改")
             }
+        }
+        Text(
+            text = "先填标题和分类就能入池，其余细节随时补充；返回时会自动暂存未提交内容。",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
 
+        if (restoredFromDraft) {
             Spacer(Modifier.height(10.dp))
-
-            Text(
-                text = "初始阶段",
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Spacer(Modifier.height(6.dp))
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                ExplorationStatus.entries.forEach { st ->
-                    val chipText = if (st.label == st.shortLabel) st.label else "${st.label} · ${st.shortLabel}"
-                    FilterChip(
-                        selected = status == st,
-                        onClick = { status = st },
-                        label = { Text(chipText) }
-                    )
+            DraftRestoredBanner(
+                text = "已自动恢复上次未保存的编辑内容",
+                resetLabel = if (editingItem == null) "清空草稿" else "恢复原值",
+                onReset = {
+                    draftStore.clearItemDraft(editingItem?.id)
+                    restoredFromDraft = false
+                    title = editingItem?.title.orEmpty()
+                    category = editingItem?.category ?: SparkCategories.defaults.first()
+                    status = editingItem?.statusEnum ?: ExplorationStatus.SPARK
+                    showAdvanced = editingItem != null
+                    motivation = editingItem?.motivation.orEmpty()
+                    excitement = editingItem?.excitement ?: 4
+                    barrier = editingItem?.barrierEnum ?: EntryBarrier.LOW
+                    tags = editingItem?.tags.orEmpty()
+                    referenceNotes = editingItem?.referenceNotes.orEmpty()
+                    excludeFromGlobalAi = editingItem?.excludeFromGlobalAi ?: false
                 }
-            }
+            )
+        }
 
-            Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(16.dp))
 
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { showAdvanced = !showAdvanced }
-                    .padding(vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text(
-                    text = if (showAdvanced) "收起更多细节" else "展开更多细节（初衷、心动、门槛、标签、线索）",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary
+        OutlinedTextField(
+            value = title,
+            onValueChange = { title = it },
+            label = { Text("想尝试什么技能或新鲜事？") },
+            placeholder = { Text("例如：学手冲咖啡、学 Rust、尝试攀岩") },
+            singleLine = true,
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier.fillMaxWidth()
+        )
+
+        Spacer(Modifier.height(14.dp))
+
+        Text(
+            text = "分类",
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Spacer(Modifier.height(6.dp))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            SparkCategories.defaults.forEach { cat ->
+                FilterChip(
+                    selected = category == cat,
+                    onClick = { category = cat },
+                    label = { Text(cat) }
                 )
-                Icon(
-                    imageVector = if (showAdvanced) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary
+            }
+        }
+
+        Spacer(Modifier.height(10.dp))
+
+        Text(
+            text = "初始阶段",
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Spacer(Modifier.height(6.dp))
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            ExplorationStatus.entries.forEach { st ->
+                val chipText = if (st.label == st.shortLabel) st.label else "${st.label} · ${st.shortLabel}"
+                FilterChip(
+                    selected = status == st,
+                    onClick = { status = st },
+                    label = { Text(chipText) }
                 )
             }
+        }
 
-            AnimatedVisibility(visible = showAdvanced) {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    Spacer(Modifier.height(8.dp))
-                    OutlinedTextField(
-                        value = motivation,
-                        onValueChange = { motivation = it },
-                        label = { Text("为什么想试（初衷）") },
-                        placeholder = { Text("它吸引你的地方是什么？想达到什么样的小成果？") },
-                        minLines = 2,
-                        maxLines = 5,
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    )
+        Spacer(Modifier.height(12.dp))
 
-                    Spacer(Modifier.height(14.dp))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { showAdvanced = !showAdvanced }
+                .padding(vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = if (showAdvanced) "收起更多细节" else "展开更多细节（初衷、心动、门槛、标签、线索）",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary
+            )
+            Icon(
+                imageVector = if (showAdvanced) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary
+            )
+        }
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "心动指数",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        ExcitementStars(
-                            rating = excitement,
-                            starSize = 26.dp,
-                            onRatingChange = { excitement = it }
-                        )
-                    }
+        AnimatedVisibility(visible = showAdvanced) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = motivation,
+                    onValueChange = { motivation = it },
+                    label = { Text("为什么想试（初衷）") },
+                    placeholder = { Text("它吸引你的地方是什么？想达到什么样的小成果？") },
+                    minLines = 2,
+                    maxLines = 4,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
 
-                    Spacer(Modifier.height(14.dp))
+                Spacer(Modifier.height(14.dp))
 
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     Text(
-                        text = "预期上手门槛",
+                        text = "心动指数",
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    Spacer(Modifier.height(6.dp))
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        EntryBarrier.entries.forEach { b ->
-                            FilterChip(
-                                selected = barrier == b,
-                                onClick = { barrier = b },
-                                label = { Text(b.shortLabel) }
-                            )
-                        }
-                    }
-
-                    Spacer(Modifier.height(12.dp))
-
-                    OutlinedTextField(
-                        value = tags,
-                        onValueChange = { tags = it },
-                        label = { Text("自定义标签（逗号分隔，可选）") },
-                        placeholder = { Text("例如：周末, 户外, 独处") },
-                        singleLine = true,
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.fillMaxWidth()
+                    ExcitementStars(
+                        rating = excitement,
+                        starSize = 26.dp,
+                        onRatingChange = { excitement = it }
                     )
+                }
 
-                    Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(14.dp))
 
-                    OutlinedTextField(
-                        value = referenceNotes,
-                        onValueChange = { referenceNotes = it },
-                        label = { Text("参考资料 / 灵感线索（可选）") },
-                        placeholder = { Text("教程链接、书名、设备清单或一句话备忘") },
-                        minLines = 2,
-                        maxLines = 5,
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-
-                    Spacer(Modifier.height(12.dp))
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "不参与全局 AI 复盘分析",
-                                style = MaterialTheme.typography.bodyMedium
-                            )
-                            Text(
-                                text = "开启后，全局探索复盘不会把此条目发送给大模型",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        Spacer(Modifier.width(12.dp))
-                        Switch(
-                            checked = excludeFromGlobalAi,
-                            onCheckedChange = { excludeFromGlobalAi = it }
+                Text(
+                    text = "预期上手门槛",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(6.dp))
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    EntryBarrier.entries.forEach { b ->
+                        FilterChip(
+                            selected = barrier == b,
+                            onClick = { barrier = b },
+                            label = { Text(b.shortLabel) }
                         )
                     }
                 }
-            }
 
-            Spacer(Modifier.height(32.dp))
+                Spacer(Modifier.height(12.dp))
+
+                OutlinedTextField(
+                    value = tags,
+                    onValueChange = { tags = it },
+                    label = { Text("自定义标签（逗号分隔，可选）") },
+                    placeholder = { Text("例如：周末, 户外, 独处") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                Spacer(Modifier.height(12.dp))
+
+                OutlinedTextField(
+                    value = referenceNotes,
+                    onValueChange = { referenceNotes = it },
+                    label = { Text("参考资料 / 灵感线索（可选）") },
+                    placeholder = { Text("教程链接、书名、设备清单或一句话备忘") },
+                    minLines = 2,
+                    maxLines = 4,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                Spacer(Modifier.height(10.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "不参与全局 AI 复盘分析",
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                        Text(
+                            text = "开启后，全局探索复盘不会把此条目发送给大模型",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Switch(
+                        checked = excludeFromGlobalAi,
+                        onCheckedChange = { excludeFromGlobalAi = it }
+                    )
+                }
+            }
+        }
+
+        Spacer(Modifier.height(20.dp))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            OutlinedButton(
+                onClick = { handleDismissPreservingDraft() },
+                modifier = Modifier.weight(1f),
+                shape = RoundedCornerShape(14.dp)
+            ) {
+                Text("暂存返回")
+            }
+            Button(
+                onClick = { submitSave() },
+                enabled = title.isNotBlank(),
+                modifier = Modifier.weight(1.4f),
+                shape = RoundedCornerShape(14.dp)
+            ) {
+                Text(if (editingItem == null) "收进手账" else "保存修改")
+            }
         }
     }
 }
 
-/**
- * Full-screen editor for logging an action session without swipe-down dismiss conflicts.
- */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ActionLogSheet(
     itemId: String,
@@ -565,7 +510,7 @@ fun ActionLogSheet(
         }
     }
 
-    fun handleBackPreservingDraft() {
+    fun handleDismissPreservingDraft() {
         val draft = ActionLogDraft(content = content, blocker = blocker, minutesText = minutesText)
         if (draft.hasMeaningfulContent()) {
             draftStore.saveActionLogDraft(itemId, draft)
@@ -580,157 +525,125 @@ fun ActionLogSheet(
         onSave(content, blocker, minutesText.toIntOrNull() ?: 0)
     }
 
-    BackHandler { handleBackPreservingDraft() }
-
-    Scaffold(
-        modifier = Modifier.fillMaxSize(),
-        containerColor = MaterialTheme.colorScheme.background,
-        topBar = {
-            TopAppBar(
-                title = {
-                    Column {
-                        Text(text = "记一笔行动日志", style = MaterialTheme.typography.titleLarge)
-                        Text(
-                            text = itemTitle,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                },
-                navigationIcon = {
-                    IconButton(onClick = { handleBackPreservingDraft() }) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "返回并暂存")
-                    }
-                },
-                actions = {
-                    TextButton(
-                        onClick = { submitLog() },
-                        enabled = content.isNotBlank()
-                    ) {
-                        Text("记录")
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background
+    ScrollAwareModalBottomSheet(
+        onDismissRequest = { handleDismissPreservingDraft() }
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(text = "记一笔行动日志", style = MaterialTheme.typography.headlineSmall)
+                Text(
+                    text = itemTitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-            )
-        },
-        bottomBar = {
-            Surface(
-                color = MaterialTheme.colorScheme.background,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .navigationBarsPadding()
-                    .imePadding()
+            }
+            TextButton(
+                onClick = { submitLog() },
+                enabled = content.isNotBlank()
             ) {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    HorizontalDivider(color = LocalSparkColors.current.hairline)
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 20.dp, vertical = 12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        OutlinedButton(
-                            onClick = { handleBackPreservingDraft() },
-                            modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(14.dp)
-                        ) {
-                            Text("暂存返回")
-                        }
-                        Button(
-                            onClick = { submitLog() },
-                            enabled = content.isNotBlank(),
-                            modifier = Modifier.weight(1.5f),
-                            shape = RoundedCornerShape(14.dp)
-                        ) {
-                            Text("记录行动")
-                        }
-                    }
-                }
+                Text("记录")
             }
         }
-    ) { innerPadding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 10.dp)
-        ) {
-            if (restoredFromDraft) {
-                DraftRestoredBanner(
-                    text = "已自动恢复上次未提交的行动日志草稿",
-                    resetLabel = "清空草稿",
-                    onReset = {
-                        draftStore.clearActionLogDraft(itemId)
-                        restoredFromDraft = false
-                        content = ""
-                        blocker = ""
-                        minutesText = "30"
-                    }
-                )
-                Spacer(Modifier.height(14.dp))
-            }
 
-            OutlinedTextField(
-                value = content,
-                onValueChange = { content = it },
-                label = { Text("这次做了什么 / 有什么新体会？") },
-                placeholder = { Text("哪怕只练了 15 分钟、看了一章文档也值得记下来") },
-                minLines = 4,
-                maxLines = 8,
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            Spacer(Modifier.height(14.dp))
-
-            OutlinedTextField(
-                value = blocker,
-                onValueChange = { blocker = it },
-                label = { Text("遇到的卡点或疑惑（可选，AI 诊断会重点参考）") },
-                placeholder = { Text("例如：某个概念没理解、练习时手感不稳定") },
-                minLines = 3,
-                maxLines = 6,
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            Spacer(Modifier.height(16.dp))
-
-            Text(
-                text = "本次投入时长（分钟，可留空）",
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Spacer(Modifier.height(6.dp))
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                quickDurations.forEach { mins ->
-                    FilterChip(
-                        selected = minutesText == mins.toString(),
-                        onClick = { minutesText = mins.toString() },
-                        label = { Text("${mins} 分钟") }
-                    )
+        if (restoredFromDraft) {
+            Spacer(Modifier.height(10.dp))
+            DraftRestoredBanner(
+                text = "已自动恢复上次未提交的行动日志草稿",
+                resetLabel = "清空草稿",
+                onReset = {
+                    draftStore.clearActionLogDraft(itemId)
+                    restoredFromDraft = false
+                    content = ""
+                    blocker = ""
+                    minutesText = "30"
                 }
-            }
-            Spacer(Modifier.height(8.dp))
-            OutlinedTextField(
-                value = minutesText,
-                onValueChange = { input -> minutesText = input.filter { it.isDigit() }.take(4) },
-                label = { Text("自定义分钟数") },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                singleLine = true,
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.fillMaxWidth()
             )
+        }
 
-            Spacer(Modifier.height(32.dp))
+        Spacer(Modifier.height(16.dp))
+
+        OutlinedTextField(
+            value = content,
+            onValueChange = { content = it },
+            label = { Text("这次做了什么 / 有什么新体会？") },
+            placeholder = { Text("哪怕只练了 15 分钟、看了一章文档也值得记下来") },
+            minLines = 3,
+            maxLines = 6,
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier.fillMaxWidth()
+        )
+
+        Spacer(Modifier.height(12.dp))
+
+        OutlinedTextField(
+            value = blocker,
+            onValueChange = { blocker = it },
+            label = { Text("遇到的卡点或疑惑（可选，AI 诊断会重点参考）") },
+            placeholder = { Text("例如：某个概念没理解、练习时手感不稳定") },
+            minLines = 2,
+            maxLines = 4,
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier.fillMaxWidth()
+        )
+
+        Spacer(Modifier.height(14.dp))
+
+        Text(
+            text = "本次投入时长（分钟，可留空）",
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Spacer(Modifier.height(6.dp))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            quickDurations.forEach { mins ->
+                FilterChip(
+                    selected = minutesText == mins.toString(),
+                    onClick = { minutesText = mins.toString() },
+                    label = { Text("${mins} 分钟") }
+                )
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        OutlinedTextField(
+            value = minutesText,
+            onValueChange = { input -> minutesText = input.filter { it.isDigit() }.take(4) },
+            label = { Text("自定义分钟数") },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            singleLine = true,
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier.fillMaxWidth()
+        )
+
+        Spacer(Modifier.height(20.dp))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            OutlinedButton(
+                onClick = { handleDismissPreservingDraft() },
+                modifier = Modifier.weight(1f),
+                shape = RoundedCornerShape(14.dp)
+            ) {
+                Text("暂存返回")
+            }
+            Button(
+                onClick = { submitLog() },
+                enabled = content.isNotBlank(),
+                modifier = Modifier.weight(1.4f),
+                shape = RoundedCornerShape(14.dp)
+            ) {
+                Text("记录行动")
+            }
         }
     }
 }
